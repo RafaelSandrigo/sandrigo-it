@@ -14,6 +14,8 @@ const values: CardFormValues = {
   description: 'Brilha',
   authorName: 'Ana',
   status: 'idea',
+  priority: 'medium',
+  dependsOn: [],
   image: null,
   removeImage: false,
 };
@@ -67,6 +69,17 @@ describe('moveCard', () => {
 });
 
 describe('toFormData', () => {
+  it('envia a prioridade e as dependências separadas por vírgula', () => {
+    const form = toFormData({ ...values, priority: 'high', dependsOn: ['a-1', 'b-2'] });
+
+    expect(form.get('priority')).toBe('high');
+    expect(form.get('dependsOn')).toBe('a-1,b-2');
+  });
+
+  it('envia dependências vazias para limpar as atuais', () => {
+    expect(toFormData(values).get('dependsOn')).toBe('');
+  });
+
   it('envia a imagem nova e não manda removeImage junto', () => {
     const image = imageFileOf(10);
 

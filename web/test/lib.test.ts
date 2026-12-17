@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../src/api/client';
-import { errorMessage, groupByStatus, imageProblem, tiltOf } from '../src/lib/cards';
+import { dependencyWarning, errorMessage, groupByStatus, imageProblem, pendingDependencies, tiltOf } from '../src/lib/cards';
 import { rememberAuthor, rememberedAuthor, voterId } from '../src/lib/identity';
 import { aCard, imageFileOf } from './fixtures';
 
@@ -44,6 +44,45 @@ describe('groupByStatus', () => {
   });
 });
 
+describe('groupByStatus com prioridade', () => {
+  it('põe a prioridade antes dos votos', () => {
+    const low = aCard({ title: 'Baixa', priority: 'low', votesCount: 9 });
+    const high = aCard({ title: 'Alta', priority: 'high' });
+    const medium = aCard({ title: 'Média', votesCount: 1 });
+
+    const groups = groupByStatus([low, medium, high]);
+
+    expect(groups.idea.map((card) => card.title)).toEqual(['Alta', 'Média', 'Baixa']);
+  });
+});
+
+describe('pendingDependencies', () => {
+  it('lista só as dependências que ainda não estão em Feito', () => {
+    const open = aCard({ title: 'Aberta' });
+    const finished = aCard({ title: 'Pronta', status: 'done' });
+    const card = aCard({ dependsOn: [open.id, finished.id, 'apagada'] });
+
+    expect(pendingDependencies(card.dependsOn, [open, finished, card])).toEqual([open]);
+  });
+});
+
+describe('dependencyWarning', () => {
+  const blocker = aCard({ title: 'Bioma de cristal' });
+  const card = aCard({ title: 'Espada de cristal', dependsOn: [blocker.id] });
+
+  it('avisa ao começar ou finalizar um card com dependência pendente', () => {
+    expect(dependencyWarning(card.title, card.dependsOn, 'in_progress', [blocker, card])).toBe(
+      'Atenção: "Espada de cristal" depende de "Bioma de cristal", que ainda não foi finalizado.',
+    );
+  });
+
+  it('não avisa ao voltar para Ideia nem quando as dependências já foram finalizadas', () => {
+    expect(dependencyWarning(card.title, card.dependsOn, 'idea', [blocker, card])).toBeNull();
+    const finished = { ...blocker, status: 'done' as const };
+    expect(dependencyWarning(card.title, card.dependsOn, 'done', [finished, card])).toBeNull();
+  });
+});
+
 describe('tiltOf', () => {
   it('é estável para o mesmo id e fica entre 0 e 4', () => {
     const id = aCard().id;
@@ -51,6 +90,12 @@ describe('tiltOf', () => {
     expect(tiltOf(id)).toBe(tiltOf(id));
     expect(tiltOf(id)).toBeGreaterThanOrEqual(0);
     expect(tiltOf(id)).toBeLessThanOrEqual(4);
+  });
+});
+
+describe('errorMessage com dependências', () => {
+  it('explica o ciclo de dependências', () => {
+    expect(errorMessage(new ApiError(409, 'dependency_cycle'))).toMatch(/ciclo/);
   });
 });
 

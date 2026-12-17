@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client';
-import { CARD_STATUSES, type Card, type CardStatus } from '../api/schemas';
+import { CARD_PRIORITIES, CARD_STATUSES, type Card, type CardPriority, type CardStatus } from '../api/schemas';
 
 export const STATUS_LABELS: Record<CardStatus, string> = {
   idea: 'Ideia',
@@ -7,17 +7,44 @@ export const STATUS_LABELS: Record<CardStatus, string> = {
   done: 'Feito',
 };
 
+export const PRIORITY_LABELS: Record<CardPriority, string> = {
+  low: 'Baixa',
+  medium: 'Média',
+  high: 'Alta',
+};
+
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
-/** Cards por coluna, na mesma ordem da API: mais votados primeiro e, no empate, os mais novos. */
+const priorityRank = (card: Card): number => CARD_PRIORITIES.indexOf(card.priority);
+
+/** Cards por coluna, na mesma ordem da API: maior prioridade, depois mais votados e, no empate, os mais novos. */
 export function groupByStatus(cards: Card[]): Record<CardStatus, Card[]> {
-  const byVotesThenNewest = (a: Card, b: Card) =>
-    b.votesCount - a.votesCount || b.createdAt.localeCompare(a.createdAt);
+  const byPriorityVotesNewest = (a: Card, b: Card) =>
+    priorityRank(b) - priorityRank(a) || b.votesCount - a.votesCount || b.createdAt.localeCompare(a.createdAt);
   const groups = Object.fromEntries(CARD_STATUSES.map((status) => [status, [] as Card[]])) as Record<CardStatus, Card[]>;
-  for (const card of [...cards].sort(byVotesThenNewest)) {
+  for (const card of [...cards].sort(byPriorityVotesNewest)) {
     groups[card.status].push(card);
   }
   return groups;
+}
+
+/** Dependências que ainda não estão em Feito. Ids sem card na lista (apagados) não contam. */
+export function pendingDependencies(dependsOn: string[], cards: Card[]): Card[] {
+  return dependsOn
+    .map((id) => cards.find((card) => card.id === id))
+    .filter((card): card is Card => card !== undefined && card.status !== 'done');
+}
+
+const quoted = (cards: Card[]): string => cards.map((card) => `"${card.title}"`).join(', ');
+
+/** Aviso (não bloqueia) ao começar ou finalizar um card cujas dependências não terminaram. */
+export function dependencyWarning(title: string, dependsOn: string[], status: CardStatus, cards: Card[]): string | null {
+  const pending = status === 'idea' ? [] : pendingDependencies(dependsOn, cards);
+  if (pending.length === 0) {
+    return null;
+  }
+  const verb = pending.length === 1 ? 'que ainda não foi finalizado' : 'que ainda não foram finalizados';
+  return `Atenção: "${title}" depende de ${quoted(pending)}, ${verb}.`;
 }
 
 /** Inclinação do post-it (0 a 4), estável por card: o mural não "pula" a cada recarga. */
@@ -34,6 +61,8 @@ const FIELD_LABELS: Record<string, string> = {
   description: 'Descrição',
   authorName: 'Seu nome',
   status: 'Status',
+  priority: 'Prioridade',
+  dependsOn: 'Depende de',
   image: 'Imagem',
   removeImage: 'Imagem',
 };
@@ -53,6 +82,8 @@ export function errorMessage(error: unknown): string {
       return 'A imagem passa de 8 MB.';
     case 'invalid_image':
       return 'O arquivo não é uma imagem aceita (JPEG, PNG, WebP, GIF ou AVIF).';
+    case 'dependency_cycle':
+      return 'Essa dependência fecharia um ciclo: um dos cards escolhidos já depende deste.';
     case 'not_found':
       return 'Este card não existe mais. Alguém pode tê-lo excluído.';
   }

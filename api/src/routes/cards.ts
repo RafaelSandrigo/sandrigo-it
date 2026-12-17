@@ -18,7 +18,7 @@ import type { ImageService } from '../images/image-service.js';
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 // Folga para os campos de texto do multipart; o nginx tem o mesmo teto (client_max_body_size).
 const MAX_BODY_BYTES = 9 * 1024 * 1024;
-const TEXT_FIELDS = ['title', 'description', 'authorName', 'status', 'removeImage'] as const;
+const TEXT_FIELDS = ['title', 'description', 'authorName', 'status', 'priority', 'dependsOn', 'removeImage'] as const;
 
 type Form = Record<string, string | File | (string | File)[]>;
 
@@ -75,7 +75,7 @@ async function readUpload(form: Form): Promise<Uint8Array | null> {
 }
 
 function textChanges(input: UpdateCardInput): CardChanges {
-  const { removeImage: _removeImage, ...changes } = input;
+  const { removeImage: _removeImage, dependsOn: _dependsOn, ...changes } = input;
   return Object.fromEntries(Object.entries(changes).filter(([, value]) => value !== undefined));
 }
 
@@ -100,11 +100,11 @@ export function cardRoutes({ cards, images, logger }: CardRoutesDeps): Hono {
 
   routes.post('/', limitBody, async (c) => {
     const form: Form = await c.req.parseBody();
-    const input = parse(CreateCardSchema, textFields(form));
+    const { dependsOn, ...input } = parse(CreateCardSchema, textFields(form));
     const upload = await readUpload(form);
     const imageKey = upload ? await images.store(upload) : null;
     try {
-      const card = await cards.create({ ...input, imageKey });
+      const card = await cards.create({ ...input, imageKey }, dependsOn);
       return c.json(presentCard(card), 201);
     } catch (error) {
       if (imageKey) {
@@ -121,10 +121,11 @@ export function cardRoutes({ cards, images, logger }: CardRoutesDeps): Hono {
     const upload = await readUpload(form);
     const removeImage = input.removeImage === 'true';
     const changes = textChanges(input);
+    const { dependsOn } = input;
     if (upload && removeImage) {
       throw new ValidationError(['image', 'removeImage']);
     }
-    if (!upload && !removeImage && Object.keys(changes).length === 0) {
+    if (!upload && !removeImage && !dependsOn && Object.keys(changes).length === 0) {
       throw new ValidationError([]);
     }
     // Confere antes de converter a imagem: não grava arquivo para um card que não existe.
@@ -137,11 +138,20 @@ export function cardRoutes({ cards, images, logger }: CardRoutesDeps): Hono {
       changes.imageKey = null;
     }
 
-    const result = await cards.update(id, changes, optionalVoterId(c));
-    if (!result) {
+    // Se nada for gravado (card sumiu, dependência inválida, ciclo), a imagem recém-convertida vira lixo.
+    const discardNewImage = async (): Promise<void> => {
       if (changes.imageKey) {
         await removeImageQuietly(changes.imageKey);
       }
+    };
+    const result = await cards
+      .update(id, changes, { voterId: optionalVoterId(c), dependsOn })
+      .catch(async (error: unknown) => {
+        await discardNewImage();
+        throw error;
+      });
+    if (!result) {
+      await discardNewImage();
       throw new NotFoundError('card', id);
     }
     const replaced = result.previousImageKey && 'imageKey' in changes && result.previousImageKey !== changes.imageKey;

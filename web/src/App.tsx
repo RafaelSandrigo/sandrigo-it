@@ -4,7 +4,7 @@ import type { Card, CardStatus } from './api/schemas';
 import { Board } from './components/Board';
 import { CardModal } from './components/CardModal';
 import { useCards, useCreateCard, useDeleteCard, useMoveCard, useToggleVote, useUpdateCard } from './hooks/useCards';
-import { errorMessage } from './lib/cards';
+import { dependencyWarning, errorMessage } from './lib/cards';
 import { rememberAuthor } from './lib/identity';
 
 type ModalState = { mode: 'create' } | { mode: 'edit'; card: Card } | null;
@@ -42,7 +42,14 @@ export function App() {
   }, [createCard, updateCard, deleteCard]);
 
   function save(values: CardFormValues) {
-    const done = { onSuccess: () => (rememberAuthor(values.authorName), closeModal()) };
+    const warning = dependencyWarning(values.title, values.dependsOn, values.status, cards.data ?? []);
+    const done = {
+      onSuccess: () => {
+        rememberAuthor(values.authorName);
+        closeModal();
+        setNotice(warning);
+      },
+    };
     if (modal?.mode === 'edit') {
       updateCard.mutate({ id: modal.card.id, values }, done);
     } else {
@@ -55,6 +62,8 @@ export function App() {
   }
 
   function move(card: Card, status: CardStatus) {
+    // Só avisa: quem decide se dá para adiantar o card é o grupo (docs/plano.md#dependências).
+    setNotice(dependencyWarning(card.title, card.dependsOn, status, cards.data ?? []));
     moveCard.mutate({ id: card.id, status }, { onError: (error) => setNotice(errorMessage(error)) });
   }
 
@@ -101,6 +110,7 @@ export function App() {
         <CardModal
           key={editing?.id ?? 'new'}
           card={editing}
+          cards={cards.data ?? []}
           saving={createCard.isPending || updateCard.isPending}
           deleting={deleteCard.isPending}
           error={mutationError}

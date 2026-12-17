@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { Logger } from 'pino';
 import type { CardRepository } from './cards/repository.js';
+import { DependencyCycleError, UnknownDependencyError } from './cards/errors.js';
 import { ImageTooLargeError, NotFoundError, ValidationError } from './http/errors.js';
 import type { ImageService } from './images/image-service.js';
 import { InvalidImageError } from './images/processor.js';
@@ -42,6 +43,12 @@ export function createApp(deps: AppDeps): Hono {
   app.onError((error, c) => {
     if (error instanceof ValidationError) {
       return c.json({ error: 'invalid_input', fields: error.fields }, 400);
+    }
+    if (error instanceof UnknownDependencyError) {
+      return c.json({ error: 'invalid_input', fields: ['dependsOn'] }, 400);
+    }
+    if (error instanceof DependencyCycleError) {
+      return c.json({ error: 'dependency_cycle' }, 409);
     }
     if (error instanceof NotFoundError) {
       return c.json({ error: 'not_found' }, 404);

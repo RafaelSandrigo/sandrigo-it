@@ -6,13 +6,16 @@ edita, vota e apaga cards. Sem login no MVP.
 ## Escopo do MVP
 
 - Card com **título**, **descrição**, **imagem opcional** (upload ou Ctrl+V), **nome do autor** e **status**.
-- Mural em 3 colunas por status: **Ideia**, **Em desenvolvimento**, **Feito**. O status muda por um seletor.
-- **Votos (+1)** por navegador, com alternância (clicar de novo retira o voto). Ordenação por votos.
+- Mural em 3 colunas por status: **Ideia**, **Em desenvolvimento**, **Feito**. O status muda arrastando o card para
+  outra coluna ou pelo seletor do modal.
+- **Votos (+1)** por navegador, com alternância (clicar de novo retira o voto).
+- **Prioridade** Baixa, Média (padrão) ou Alta. Cada coluna ordena por prioridade, depois votos, depois o mais novo.
+- **Dependências:** um card pode depender de outros, que precisam ser finalizados antes ([abaixo](#dependências)).
 - Qualquer pessoa edita e apaga. A exclusão é **lógica** (`deleted_at`), para recuperar um card apagado sem querer.
 - A lista recarrega ao voltar para a aba e a cada 30 s.
 - **Sem indexação** em buscadores ([ADR 0003](adr/0003-sem-indexacao.md)).
 
-Fora do MVP: login, tempo real, arrastar entre colunas, comentários, tags, várias imagens por card, painel admin
+Fora do MVP: login, tempo real, comentários, tags, várias imagens por card, painel admin
 (a restauração de um card apagado é feita direto no banco).
 
 ## Arquitetura
@@ -54,6 +57,7 @@ cards
   image_key     varchar(64) null        -- nome aleatório do arquivo WebP
   author_name   varchar(40) not null
   status        enum('idea','in_progress','done') not null default 'idea'
+  priority      enum('low','medium','high') not null default 'medium'
   votes_count   int not null default 0  -- desnormalizado, atualizado na mesma transação do voto
   created_at, updated_at  timestamptz
   deleted_at    timestamptz null
@@ -63,15 +67,31 @@ votes
   voter_id      uuid                    -- gerado pelo navegador e guardado no localStorage
   created_at    timestamptz
   PK (card_id, voter_id)
+
+card_dependencies                       -- card_id depende de depends_on_id
+  card_id       uuid FK → cards
+  depends_on_id uuid FK → cards
+  created_at    timestamptz
+  PK (card_id, depends_on_id), check card_id <> depends_on_id
 ```
+
+## Dependências
+
+- "B depende de A" quer dizer que A precisa estar em **Feito** antes de B andar. Um card pode depender de vários.
+- **Só avisa, não bloqueia:** o post-it de B mostra "Depende de: A" enquanto A não estiver em Feito, e mover B para
+  Em desenvolvimento ou Feito (arrastando ou pelo modal) mostra um aviso. Quem decide se dá para adiantar é o grupo.
+- **Sem ciclos:** a API recusa (409) uma dependência que fecharia um ciclo, inclusive um card depender de si mesmo.
+  As escritas de dependências passam por um *advisory lock*, para duas edições simultâneas não fecharem um ciclo
+  juntas.
+- Um card apagado sai da lista de dependências de quem dependia dele (a linha fica no banco, como o próprio card).
 
 ## API
 
 | Método e rota | O que faz |
 |---|---|
-| `GET /api/cards` | Lista os cards não apagados. Com `X-Voter-Id`, indica em quais o navegador votou |
+| `GET /api/cards` | Lista os cards não apagados, com as dependências. Com `X-Voter-Id`, indica em quais o navegador votou |
 | `POST /api/cards` | Cria (multipart: campos + imagem opcional) |
-| `PATCH /api/cards/:id` | Edita título, descrição, autor, status, troca ou remove a imagem |
+| `PATCH /api/cards/:id` | Edita título, descrição, autor, status, prioridade, dependências, troca ou remove a imagem |
 | `DELETE /api/cards/:id` | Exclusão lógica |
 | `POST /api/cards/:id/vote` | Alterna o voto do `X-Voter-Id` |
 | `GET /api/health` | Healthcheck |
@@ -80,14 +100,20 @@ Imagens: `GET /uploads/<32 hex>.webp`, servidas pelo nginx com cache longo. Qual
 
 Detalhes do contrato:
 - `POST` e `PATCH` recebem `multipart/form-data` com os campos `title`, `description`, `authorName`, `status`,
-  `image` (arquivo) e, só no `PATCH`, `removeImage=true`. Um campo de arquivo vazio conta como "sem imagem".
+  `priority`, `dependsOn`, `image` (arquivo) e, só no `PATCH`, `removeImage=true`. Um campo de arquivo vazio conta
+  como "sem imagem".
+- `dependsOn` são ids separados por vírgula (até 20; repetidos são ignorados). Vazio limpa as dependências; ausente
+  no `PATCH` mantém as atuais. Na resposta, `dependsOn` é a lista de ids dos cards não apagados de que o card
+  depende.
 - `X-Voter-Id` (UUID) é obrigatório no voto e opcional em `GET` e `PATCH`, onde só serve para preencher `votedByMe`.
 - Imagens aceitas: JPEG, PNG, WebP, GIF (só o primeiro quadro), AVIF e HEIF, até 8 MB. SVG é recusado.
 
 | Status | Corpo | Quando |
 |---|---|---|
 | 400 | `{"error":"invalid_input","fields":[...]}` | Campo inválido; `fields` vazio num `PATCH` sem alterações |
+| 400 | `{"error":"invalid_input","fields":["dependsOn"]}` | Dependência inexistente, apagada ou malformada |
 | 404 | `{"error":"not_found"}` | Card inexistente, apagado ou id malformado |
+| 409 | `{"error":"dependency_cycle"}` | A dependência fecharia um ciclo |
 | 413 | `{"error":"image_too_large"}` | Imagem acima de 8 MB |
 | 422 | `{"error":"invalid_image"}` | Arquivo que não é uma imagem aceita |
 | 429 | (nginx) | Limite de requisições por IP |
@@ -108,6 +134,7 @@ Detalhes do contrato:
 3. **Front:** mural, modal de criar e editar, votos, recarga ao voltar para a aba.
 4. **No ar:** `make release`, teste de fumaça (rotas, headers e `noindex`), backup diário do banco e dos uploads ([docs/backup.md](backup.md)).
 5. **Opcional:** CI no GitHub Actions e deploy automático.
+6. **Depois do MVP:** arrastar entre colunas, prioridade e dependências.
 
 ## Convenções
 

@@ -1,13 +1,16 @@
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import type { CardFormValues } from '../api/client';
-import { CARD_STATUSES, type Card } from '../api/schemas';
-import { errorMessage, imageProblem, STATUS_LABELS } from '../lib/cards';
+import { CARD_PRIORITIES, CARD_STATUSES, type Card } from '../api/schemas';
+import { errorMessage, imageProblem, PRIORITY_LABELS, STATUS_LABELS } from '../lib/cards';
+import { DependencyPicker } from './DependencyPicker';
 import { rememberedAuthor } from '../lib/identity';
 import { ImageField } from './ImageField';
 
 interface CardModalProps {
   /** Card em edição; ausente ao criar uma ideia nova. */
   card?: Card;
+  /** Todos os cards do mural, para escolher dependências. */
+  cards: Card[];
   saving: boolean;
   deleting: boolean;
   error: unknown;
@@ -22,6 +25,8 @@ function initialValues(card?: Card): CardFormValues {
     description: card?.description ?? '',
     authorName: card?.authorName ?? rememberedAuthor(),
     status: card?.status ?? 'idea',
+    priority: card?.priority ?? 'medium',
+    dependsOn: card?.dependsOn ?? [],
     image: null,
     removeImage: false,
   };
@@ -39,7 +44,7 @@ function useCloseOnEscape(onClose: () => void) {
   }, [onClose]);
 }
 
-export function CardModal({ card, saving, deleting, error, onSave, onDelete, onClose }: CardModalProps) {
+export function CardModal({ card, cards, saving, deleting, error, onSave, onDelete, onClose }: CardModalProps) {
   const titleId = useId();
   const [values, setValues] = useState(() => initialValues(card));
   const [imageError, setImageError] = useState<string | null>(null);
@@ -69,7 +74,9 @@ export function CardModal({ card, saving, deleting, error, onSave, onDelete, onC
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSave(values);
+    // Uma dependência apagada por outra pessoa enquanto o modal estava aberto seria recusada pela API.
+    const known = new Set(cards.map((candidate) => candidate.id));
+    onSave({ ...values, dependsOn: values.dependsOn.filter((id) => known.has(id)) });
   }
 
   const message = imageError ?? (error ? errorMessage(error) : null);
@@ -110,16 +117,17 @@ export function CardModal({ card, saving, deleting, error, onSave, onDelete, onC
             />
           </label>
 
+          <label className="field">
+            <span>Seu nome</span>
+            <input
+              value={values.authorName}
+              maxLength={40}
+              required
+              onChange={(event) => set('authorName', event.target.value)}
+            />
+          </label>
+
           <div className="field-row">
-            <label className="field">
-              <span>Seu nome</span>
-              <input
-                value={values.authorName}
-                maxLength={40}
-                required
-                onChange={(event) => set('authorName', event.target.value)}
-              />
-            </label>
             <label className="field">
               <span>Status</span>
               <select value={values.status} onChange={(event) => set('status', event.target.value as Card['status'])}>
@@ -130,7 +138,26 @@ export function CardModal({ card, saving, deleting, error, onSave, onDelete, onC
                 ))}
               </select>
             </label>
+            <label className="field">
+              <span>Prioridade</span>
+              <select
+                value={values.priority}
+                onChange={(event) => set('priority', event.target.value as Card['priority'])}
+              >
+                {CARD_PRIORITIES.map((priority) => (
+                  <option key={priority} value={priority}>
+                    {PRIORITY_LABELS[priority]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
+
+          <DependencyPicker
+            candidates={cards.filter((candidate) => candidate.id !== card?.id)}
+            selected={values.dependsOn}
+            onChange={(dependsOn) => set('dependsOn', dependsOn)}
+          />
 
           <ImageField
             currentUrl={card?.imageUrl ?? null}

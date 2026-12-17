@@ -41,7 +41,13 @@ function fakeApi(initial: Card[]) {
     if (method === 'PATCH') {
       const id = url.split('/').pop();
       const form = init.body as FormData;
-      const updated = { ...cards.find((card) => card.id === id)!, status: form.get('status') as Card['status'] };
+      const current = cards.find((card) => card.id === id)!;
+      const updated: Card = {
+        ...current,
+        status: (form.get('status') as Card['status'] | null) ?? current.status,
+        priority: (form.get('priority') as Card['priority'] | null) ?? current.priority,
+        dependsOn: form.has('dependsOn') ? String(form.get('dependsOn')).split(',').filter(Boolean) : current.dependsOn,
+      };
       cards = cards.map((card) => (card.id === id ? updated : card));
       return jsonResponse(updated);
     }
@@ -263,6 +269,67 @@ describe('arrastar entre colunas', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Muitas ações seguidas');
     const idea = screen.getByRole('region', { name: 'Ideia' });
     expect(await within(idea).findByText('Espada de cristal')).toBeInTheDocument();
+  });
+});
+
+describe('prioridade e dependências', () => {
+  it('mostra a prioridade e de quem o card depende enquanto a dependência não termina', async () => {
+    const biome = aCard({ title: 'Bioma de cristal' });
+    const finished = aCard({ title: 'Minério novo', status: 'done' });
+    const sword = aCard({ title: 'Espada de cristal', priority: 'high', dependsOn: [biome.id, finished.id] });
+    fakeApi([biome, finished, sword]);
+    renderApp();
+
+    const postIt = (await screen.findByRole('button', { name: 'Abrir Espada de cristal' })).closest('article')!;
+
+    expect(within(postIt).getByText('Alta')).toBeInTheDocument();
+    expect(within(postIt).getByText(/Depende de: Bioma de cristal$/)).toBeInTheDocument();
+  });
+
+  it('define prioridade e dependência no modal e envia as duas', async () => {
+    const biome = aCard({ title: 'Bioma de cristal' });
+    const sword = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([biome, sword]);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Espada de cristal' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar ideia' });
+    expect(within(dialog).queryByRole('checkbox', { name: /Espada de cristal/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(within(dialog).getByLabelText('Prioridade'), 'Alta');
+    await userEvent.click(within(dialog).getByRole('checkbox', { name: /Bioma de cristal/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const body = server.writes()[0]!.body!;
+    expect(body.get('priority')).toBe('high');
+    expect(body.get('dependsOn')).toBe(biome.id);
+  });
+
+  it('mostra o erro de ciclo sem fechar o modal', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card, aCard({ title: 'Bioma de cristal' })]);
+    server.replyOnce(`PATCH /api/cards/${card.id}`, jsonResponse({ error: 'dependency_cycle' }, 409));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Espada de cristal' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /Bioma de cristal/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('ciclo');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('avisa, sem impedir, ao arrastar um card com dependência pendente', async () => {
+    const biome = aCard({ title: 'Bioma de cristal' });
+    const sword = aCard({ title: 'Espada de cristal', dependsOn: [biome.id] });
+    const server = fakeApi([biome, sword]);
+    renderApp();
+
+    await dragCard('Espada de cristal', 'Feito');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('depende de "Bioma de cristal"');
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(await within(screen.getByRole('region', { name: 'Feito' })).findByText('Espada de cristal')).toBeInTheDocument();
   });
 });
 

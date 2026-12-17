@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { CARD_STATUSES, type Card, type CardStatus } from '../api/schemas';
-import { CARD_DRAG_TYPE, groupByStatus, STATUS_LABELS } from '../lib/cards';
+import { CARD_DRAG_TYPE, groupByStatus, pendingDependencies, STATUS_LABELS } from '../lib/cards';
 import { PostIt } from './PostIt';
 
 interface BoardProps {
@@ -69,7 +69,14 @@ export function Board({ cards, votingId, onOpen, onVote, onMove }: BoardProps) {
           ) : (
             <div className="column__cards">
               {groups[status].map((card) => (
-                <PostIt key={card.id} card={card} voting={votingId === card.id} onOpen={onOpen} onVote={onVote} />
+                <PostIt
+                  key={card.id}
+                  card={card}
+                  blockers={pendingDependencies(card.dependsOn, cards)}
+                  voting={votingId === card.id}
+                  onOpen={onOpen}
+                  onVote={onVote}
+                />
               ))}
             </div>
           )}

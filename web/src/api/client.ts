@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { voterId } from '../lib/identity';
-import { CardListSchema, CardSchema, ErrorBodySchema, VoteResultSchema, type Card, type CardStatus, type VoteResult } from './schemas';
+import { CardListSchema, CardSchema, ErrorBodySchema, VoteResultSchema, type Card, type CardPriority, type CardStatus, type VoteResult } from './schemas';
 
 export class ApiError extends Error {
   constructor(
@@ -18,6 +18,9 @@ export interface CardFormValues {
   description: string;
   authorName: string;
   status: CardStatus;
+  priority: CardPriority;
+  /** Ids dos cards que precisam ser finalizados antes deste. */
+  dependsOn: string[];
   image: File | null;
   removeImage: boolean;
 }
@@ -55,6 +58,9 @@ export function toFormData(values: CardFormValues): FormData {
   form.set('description', values.description);
   form.set('authorName', values.authorName);
   form.set('status', values.status);
+  form.set('priority', values.priority);
+  // Sempre enviado: vazio limpa as dependências que o card tinha (docs/plano.md#detalhes-do-contrato).
+  form.set('dependsOn', values.dependsOn.join(','));
   if (values.image) {
     form.set('image', values.image);
   } else if (values.removeImage) {

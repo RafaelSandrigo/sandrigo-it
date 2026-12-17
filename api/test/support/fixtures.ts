@@ -24,6 +24,8 @@ export interface CardJson {
   description: string;
   authorName: string;
   status: string;
+  priority: string;
+  dependsOn: string[];
   votesCount: number;
   votedByMe: boolean;
   imageUrl: string | null;

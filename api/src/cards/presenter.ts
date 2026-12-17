@@ -6,6 +6,8 @@ export interface CardJson {
   description: string;
   authorName: string;
   status: CardView['status'];
+  priority: CardView['priority'];
+  dependsOn: string[];
   votesCount: number;
   votedByMe: boolean;
   imageUrl: string | null;
@@ -20,6 +22,8 @@ export function presentCard(card: CardView): CardJson {
     description: card.description,
     authorName: card.authorName,
     status: card.status,
+    priority: card.priority,
+    dependsOn: card.dependsOn,
     votesCount: card.votesCount,
     votedByMe: card.votedByMe,
     // O nginx serve /uploads direto do volume (docs/adr/0002).

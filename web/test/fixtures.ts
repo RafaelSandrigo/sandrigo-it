@@ -10,6 +10,8 @@ export function aCard(overrides: Partial<Card> = {}): Card {
     description: '',
     authorName: 'Ana',
     status: 'idea',
+    priority: 'medium',
+    dependsOn: [],
     votesCount: 0,
     votedByMe: false,
     imageUrl: null,

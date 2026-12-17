@@ -27,7 +27,7 @@ export function useTestApp(options: { checkDatabase?: () => Promise<boolean> } =
   const context = { database } as TestContext;
 
   beforeEach(async () => {
-    await database.sql`truncate table votes, cards`;
+    await database.sql`truncate table card_dependencies, votes, cards`;
     context.uploadsDir = await mkdtemp(join(tmpdir(), 'modboard-uploads-'));
     context.listUploads = async () => (await readdir(context.uploadsDir)).sort();
     context.app = createApp({

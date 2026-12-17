@@ -300,6 +300,38 @@ input:focus-visible + label {
   overflow-wrap: anywhere;
 }
 
+.priority {
+  display: inline-block;
+  margin-bottom: 0.35rem;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  background: rgb(0 0 0 / 10%);
+}
+
+.priority--high {
+  color: #fff;
+  background: var(--danger);
+}
+
+.priority--low {
+  color: rgb(42 38 34 / 70%);
+  background: rgb(0 0 0 / 6%);
+}
+
+.postit__blocked {
+  margin: 0.5rem 0 0;
+  padding: 0.3rem 0.5rem;
+  border-left: 3px solid var(--danger);
+  border-radius: 4px;
+  font-size: 0.85rem;
+  background: rgb(0 0 0 / 7%);
+  overflow-wrap: anywhere;
+}
+
 .postit__description {
   display: -webkit-box;
   margin: 0.4rem 0 0;
@@ -361,13 +393,14 @@ input:focus-visible + label {
   inset: 0;
   z-index: 10;
   display: grid;
-  place-items: center;
   padding: 1rem;
   overflow-y: auto;
   background: rgb(0 0 0 / 60%);
 }
 
 .modal {
+  /* margin auto centraliza quando cabe e, num modal mais alto que a tela, alinha ao topo em vez de cortá-lo. */
+  margin: auto;
   width: min(640px, 100%);
   padding: 1.5rem;
   border-radius: calc(var(--radius) + 4px);
@@ -446,6 +479,71 @@ input:focus-visible + label {
 .image-field__actions label {
   cursor: pointer;
 }
+
+.dependencies {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dependencies legend {
+  padding: 0;
+}
+
+.dependencies__hint,
+.dependencies__empty {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #6b6157;
+}
+
+.dependencies__list {
+  max-height: 10rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid #cfc6b8;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.dependencies__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 6px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.dependencies__option:hover {
+  background: #f3ede4;
+}
+
+/* .field input deixaria a caixa com 100% da largura. */
+.field .dependencies__option input {
+  width: auto;
+  margin: 0;
+}
+
+.dependencies__title {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.dependencies__status {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.dependencies__status--idea { background: var(--idea); }
+.dependencies__status--in_progress { background: var(--in-progress); }
+.dependencies__status--done { background: var(--done); }
 
 .form-error {
   margin: 0 0 1rem;
