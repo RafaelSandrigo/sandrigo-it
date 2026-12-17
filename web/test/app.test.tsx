@@ -1,0 +1,224 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Card } from '../src/api/schemas';
+import { App } from '../src/App';
+import { aCard, imageFileOf, jsonResponse } from './fixtures';
+
+interface Call {
+  method: string;
+  url: string;
+  body: FormData | null;
+}
+
+/** API falsa: devolve a lista atual e registra as escritas. */
+function fakeApi(initial: Card[]) {
+  let cards = [...initial];
+  const calls: Call[] = [];
+  const replies = new Map<string, Response>();
+
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? 'GET';
+    calls.push({ method, url, body: (init.body as FormData | undefined) ?? null });
+    const reply = replies.get(`${method} ${url}`);
+    if (reply) {
+      replies.delete(`${method} ${url}`);
+      return reply;
+    }
+    if (method === 'GET') {
+      return jsonResponse(cards);
+    }
+    if (method === 'POST' && url === '/api/cards') {
+      const form = init.body as FormData;
+      const created = aCard({ title: String(form.get('title')), authorName: String(form.get('authorName')) });
+      cards = [...cards, created];
+      return jsonResponse(created, 201);
+    }
+    if (method === 'POST' && url.endsWith('/vote')) {
+      return jsonResponse({ votesCount: 1, votedByMe: true });
+    }
+    if (method === 'PATCH') {
+      const id = url.split('/').pop();
+      const form = init.body as FormData;
+      const updated = { ...cards.find((card) => card.id === id)!, status: form.get('status') as Card['status'] };
+      cards = cards.map((card) => (card.id === id ? updated : card));
+      return jsonResponse(updated);
+    }
+    if (method === 'DELETE') {
+      cards = cards.filter((card) => !url.endsWith(card.id));
+      return new Response(null, { status: 204 });
+    }
+    throw new Error(`fakeApi: unexpected ${method} ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  return {
+    calls,
+    writes: () => calls.filter((call) => call.method !== 'GET'),
+    replyOnce: (key: string, response: Response) => replies.set(key, response),
+  };
+}
+
+function renderApp() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <App />
+    </QueryClientProvider>,
+  );
+}
+
+describe('mural', () => {
+  it('mostra os cards nas colunas do status', async () => {
+    fakeApi([aCard({ title: 'Espada de cristal' }), aCard({ title: 'Bioma de gelo', status: 'done' })]);
+
+    renderApp();
+
+    const idea = await screen.findByRole('region', { name: 'Ideia' });
+    expect(within(idea).getByText('Espada de cristal')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Feito' })).getByText('Bioma de gelo')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Em desenvolvimento' })).getByText('Nenhuma ideia aqui ainda.')).toBeInTheDocument();
+  });
+
+  it('vota com um clique e mostra a nova contagem', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: /votar em espada de cristal/i }));
+
+    expect(server.writes()).toEqual([expect.objectContaining({ method: 'POST', url: `/api/cards/${card.id}/vote` })]);
+    const voteButton = await screen.findByRole('button', { name: /votar em espada de cristal/i, pressed: true });
+    expect(voteButton).toHaveTextContent('1');
+  });
+
+  it('avisa quando o voto é recusado pelo limite de requisições', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    server.replyOnce(`POST /api/cards/${card.id}/vote`, new Response('', { status: 429 }));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: /votar em espada de cristal/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Muitas ações seguidas');
+  });
+});
+
+describe('criar ideia', () => {
+  it('preenche o nome lembrado, envia e fecha o modal', async () => {
+    localStorage.setItem('modboard.authorName', 'Bia');
+    const server = fakeApi([]);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+    const dialog = screen.getByRole('dialog', { name: 'Nova ideia' });
+    expect(within(dialog).getByLabelText('Seu nome')).toHaveValue('Bia');
+    await userEvent.type(within(dialog).getByLabelText('Título'), 'Arco de fogo');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const [post] = server.writes();
+    expect(post?.body?.get('title')).toBe('Arco de fogo');
+    expect(post?.body?.get('authorName')).toBe('Bia');
+    expect(await screen.findByText('Arco de fogo')).toBeInTheDocument();
+  });
+
+  it('guarda o nome usado para a próxima ideia', async () => {
+    fakeApi([]);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+    await userEvent.type(screen.getByLabelText('Título'), 'Arco');
+    await userEvent.type(screen.getByLabelText('Seu nome'), 'Caio');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(localStorage.getItem('modboard.authorName')).toBe('Caio'));
+  });
+
+  it('mostra o erro de validação do servidor e mantém o modal aberto', async () => {
+    const server = fakeApi([]);
+    server.replyOnce('POST /api/cards', jsonResponse({ error: 'invalid_input', fields: ['title'] }, 400));
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+    await userEvent.type(screen.getByLabelText('Título'), 'x');
+    await userEvent.type(screen.getByLabelText('Seu nome'), 'Ana');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Confira: Título.');
+  });
+
+  it('aceita imagem colada com Ctrl+V e a envia', async () => {
+    const server = fakeApi([]);
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+    const dialog = screen.getByRole('dialog');
+    const pasted = imageFileOf(100, 'image/png', 'print.png');
+
+    fireEvent.paste(dialog, { clipboardData: { files: [pasted], items: [] } });
+
+    expect(await within(dialog).findByRole('img', { name: 'Pré-visualização da imagem' })).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Título'), 'Com print');
+    await userEvent.type(screen.getByLabelText('Seu nome'), 'Ana');
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect(server.writes()[0]?.body?.get('image')).toBe(pasted);
+  });
+
+  it('recusa imagem acima de 8 MB antes de enviar', async () => {
+    const server = fakeApi([]);
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+
+    await userEvent.upload(screen.getByLabelText('Escolher imagem'), imageFileOf(8 * 1024 * 1024 + 1));
+
+    expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('A imagem passa de 8 MB.');
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('fecha com Esc sem enviar nada', async () => {
+    const server = fakeApi([]);
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: 'Nova ideia' }));
+
+    await userEvent.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(server.writes()).toEqual([]);
+  });
+});
+
+describe('editar e excluir', () => {
+  it('abre o card, muda o status e o move de coluna', async () => {
+    const card = aCard({ title: 'Espada de cristal', description: 'Dropa do Plantera' });
+    const server = fakeApi([card]);
+    renderApp();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Espada de cristal' }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar ideia' });
+    expect(within(dialog).getByLabelText('Descrição')).toHaveValue('Dropa do Plantera');
+    await userEvent.selectOptions(within(dialog).getByLabelText('Status'), 'Em desenvolvimento');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.writes()[0]).toMatchObject({ method: 'PATCH', url: `/api/cards/${card.id}` });
+    const column = await screen.findByRole('region', { name: 'Em desenvolvimento' });
+    expect(await within(column).findByText('Espada de cristal')).toBeInTheDocument();
+  });
+
+  it('exclui só depois da confirmação', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    renderApp();
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir Espada de cristal' }));
+
+    await userEvent.click(screen.getByRole('button', { name: 'Excluir' }));
+    expect(server.writes()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(server.writes()).toEqual([expect.objectContaining({ method: 'DELETE', url: `/api/cards/${card.id}` })]);
+    await waitFor(() => expect(screen.queryByText('Espada de cristal')).not.toBeInTheDocument());
+  });
+});
