@@ -23,5 +23,8 @@ node_modules/
 dist/
 coverage/
 
+# Backups (make backup): têm todos os dados do mural
+backups/
+
 # Contexto das imagens de produção: git archive do commit (make release)
 .release/

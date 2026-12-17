@@ -31,5 +31,6 @@ Nenhum serviço publica porta no host. Para expor o `modboard-web` (porta 80 do 
 | `make lint` / `make typecheck` | oxlint e tsc |
 | `make check` | Tudo que precisa passar antes de um commit |
 | `make release` | Coloca no ar o commit atual (`REF=<sha>` para outro) |
+| `make backup` | Banco e imagens em `backups/` ([como restaurar](docs/backup.md)) |
 | `make logs s=modboard-api` | Logs de um serviço |
 | `make npm-api c="install pacote"` | npm na API (`npm-web` para o front) |

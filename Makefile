@@ -9,7 +9,7 @@ WEB_NPM  := $(COMPOSE) run --rm -T --no-deps modboard-web-dev npm
 REF      ?= HEAD
 
 .DEFAULT_GOAL := help
-.PHONY: help hooks check-leaks install release up down restart ps logs sh migrate db-roles psql \
+.PHONY: help hooks check-leaks install release up down restart ps logs sh migrate db-roles backup psql \
         npm-api npm-web db-generate test test-api test-web test-infra lint typecheck check
 
 help: ## Lista os comandos
@@ -64,6 +64,9 @@ db-roles: ## Cria ou atualiza os papéis e as permissões do banco (idempotente)
 	MODBOARD_APP_USER="$$DB_USERNAME" MODBOARD_APP_PASSWORD="$$DB_PASSWORD" \
 	$(COMPOSE) exec -T -e POSTGRES_USER -e POSTGRES_DB="$$DB_DATABASE" -e MODBOARD_APP_USER -e MODBOARD_APP_PASSWORD \
 		-e DB_MIGRATOR_USERNAME -e DB_MIGRATOR_PASSWORD modboard-postgres sh -s < docker/postgres/init/01-roles.sh
+
+backup: ## Backup do banco e das imagens em backups/ (mantém 14 dias)
+	sh scripts/backup.sh
 
 psql: ## psql como superusuário no banco da aplicação
 	@set -a; . ./.env; . ./.env.admin; set +a; \

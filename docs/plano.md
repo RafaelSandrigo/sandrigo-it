@@ -106,7 +106,7 @@ Detalhes do contrato:
 1. **Infra:** compose, Dockerfiles (API e web), template do nginx, `Makefile`, papéis do banco, `.env.example`.
 2. **API (TDD):** schema e migrations, CRUD de cards, votos, upload.
 3. **Front:** mural, modal de criar e editar, votos, recarga ao voltar para a aba.
-4. **No ar:** `make release`, teste de fumaça (rotas, headers e `noindex`), backup diário do banco e dos uploads.
+4. **No ar:** `make release`, teste de fumaça (rotas, headers e `noindex`), backup diário do banco e dos uploads ([docs/backup.md](backup.md)).
 5. **Opcional:** CI no GitHub Actions e deploy automático.
 
 ## Convenções
