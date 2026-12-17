@@ -78,6 +78,20 @@ votes
 
 Imagens: `GET /uploads/<32 hex>.webp`, servidas pelo nginx com cache longo. Qualquer outro caminho de `/uploads` é 404.
 
+Detalhes do contrato:
+- `POST` e `PATCH` recebem `multipart/form-data` com os campos `title`, `description`, `authorName`, `status`,
+  `image` (arquivo) e, só no `PATCH`, `removeImage=true`. Um campo de arquivo vazio conta como "sem imagem".
+- `X-Voter-Id` (UUID) é obrigatório no voto e opcional em `GET` e `PATCH`, onde só serve para preencher `votedByMe`.
+- Imagens aceitas: JPEG, PNG, WebP, GIF (só o primeiro quadro), AVIF e HEIF, até 8 MB. SVG é recusado.
+
+| Status | Corpo | Quando |
+|---|---|---|
+| 400 | `{"error":"invalid_input","fields":[...]}` | Campo inválido; `fields` vazio num `PATCH` sem alterações |
+| 404 | `{"error":"not_found"}` | Card inexistente, apagado ou id malformado |
+| 413 | `{"error":"image_too_large"}` | Imagem acima de 8 MB |
+| 422 | `{"error":"invalid_image"}` | Arquivo que não é uma imagem aceita |
+| 429 | (nginx) | Limite de requisições por IP |
+
 ## Proteções (sem login)
 
 - Limite de requisições por IP no nginx, mais restrito nas rotas que escrevem. O cabeçalho com o IP real do
