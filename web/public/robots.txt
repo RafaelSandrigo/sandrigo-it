@@ -1,0 +1,4 @@
+# docs/adr/0003: o rastreamento fica liberado de propósito. Bloquear aqui impediria o buscador de ler o
+# noindex das páginas, e a URL poderia ser listada mesmo assim.
+User-agent: *
+Disallow:

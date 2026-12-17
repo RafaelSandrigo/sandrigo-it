@@ -1,0 +1,80 @@
+# modboard-web: serve o build da SPA e as imagens, e encaminha /api para a modboard-api (mesma origem).
+# Fica atrás de um proxy reverso; o TLS termina antes de chegar aqui.
+
+# IP real do cliente: só confia no cabeçalho quando a requisição vem de uma rede privada (o proxy).
+set_real_ip_from 10.0.0.0/8;
+set_real_ip_from 172.16.0.0/12;
+set_real_ip_from 192.168.0.0/16;
+real_ip_header ${REAL_IP_HEADER};
+real_ip_recursive on;
+
+# Limite de requisições por IP. Escrita (POST, PATCH, DELETE) tem um limite próprio, mais baixo: sem login,
+# é a principal barreira contra spam. Chave vazia (leituras) não conta na zona de escrita.
+map $request_method $modboard_write_key {
+    GET     "";
+    HEAD    "";
+    OPTIONS "";
+    default $binary_remote_addr;
+}
+limit_req_zone $binary_remote_addr zone=modboard_all:10m rate=20r/s;
+limit_req_zone $modboard_write_key zone=modboard_write:10m rate=30r/m;
+limit_req_status 429;
+
+server {
+    listen 80;
+    server_name _;
+    server_tokens off;
+    root /srv/spa;
+
+    include /etc/nginx/snippets/headers.conf;
+
+    location = /health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok";
+    }
+
+    location /api/ {
+        limit_req zone=modboard_all burst=40 nodelay;
+        limit_req zone=modboard_write burst=10 nodelay;
+        # Upload de até 8 MB (docs/adr/0002), com folga para os demais campos do multipart.
+        client_max_body_size 9m;
+
+        proxy_pass http://modboard-api:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_hide_header X-Powered-By;
+        include /etc/nginx/snippets/headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Imagens (docs/adr/0002): só o nome aleatório gerado pela API; o resto de /uploads é 404.
+    location ~ "^/uploads/[0-9a-f]{32}\.webp$" {
+        limit_req zone=modboard_all burst=40 nodelay;
+        root /srv;
+        types { }
+        default_type image/webp;
+        try_files $uri =404;
+        include /etc/nginx/snippets/headers.conf;
+        # O nome nunca é reaproveitado: o arquivo é imutável.
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    location /uploads/ {
+        return 404;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    location / {
+        limit_req zone=modboard_all burst=40 nodelay;
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+}

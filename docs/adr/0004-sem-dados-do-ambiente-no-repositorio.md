@@ -23,3 +23,5 @@ roda não podem aparecer em código, documentação, nomes de arquivo nem mensag
 - Quem clonar o repositório precisa escrever o próprio override para expor o `modboard-web`.
 - O verificador só protege clones em que os hooks e a lista de termos existem. Sem a lista, ele avisa e não bloqueia.
 - A lista de termos não pode ser versionada: ela seria o próprio vazamento.
+- Os `package-lock.json` ficam fora da verificação: são gerados pelo npm e citam pacotes de terceiros, o que daria
+  falsos positivos. Eles nunca são editados à mão.

@@ -1,0 +1,184 @@
+# modboard — mural de ideias de mods (docs/plano.md).
+#
+#   - Nenhum serviço publica porta no host. A ligação do modboard-web com o proxy reverso fica num
+#     docker-compose.override.yml local, não versionado (docs/adr/0004).
+#   - Produção: modboard-web e modboard-api rodam imagens geradas de um commit por "make release"
+#     (contexto ./.release, um "git archive"). Editar arquivos aqui não muda produção até o próximo release.
+#   - Desenvolvimento: os serviços do perfil "dev" montam o código e só rodam sob demanda (make npm-api, make test...).
+#   - Os nomes dos serviços levam o prefixo "modboard-": a rede do proxy é compartilhada, e um nome genérico
+#     como "api" poderia resolver para o container de outro projeto.
+
+name: modboard
+
+# Sem rotação, os logs crescem sem limite num disco compartilhado.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api: &api
+  image: modboard-api:release
+  logging: *logging
+  env_file: [.env]
+  volumes:
+    - uploads:/var/modboard/uploads
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  depends_on:
+    modboard-postgres: { condition: service_healthy }
+  networks: [internal]
+
+services:
+  modboard-web:
+    logging: *logging
+    image: modboard-web:release
+    build:
+      context: ./.release
+      dockerfile: docker/web/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Cabeçalho com o IP real do cliente, definido pelo proxy reverso (limite de requisições por IP).
+      REAL_IP_HEADER: ${REAL_IP_HEADER:-X-Forwarded-For}
+    volumes:
+      # Imagens já reconvertidas para WebP pela API (docs/adr/0002).
+      - uploads:/srv/uploads:ro
+    depends_on:
+      modboard-api: { condition: service_healthy }
+    networks: [internal]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+    healthcheck:
+      # 127.0.0.1: no alpine, "localhost" resolve primeiro para ::1.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  modboard-api:
+    <<: *api
+    build:
+      context: ./.release
+      dockerfile: docker/api/Dockerfile
+      target: prod
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Migrations (make release, make migrate). Único serviço que recebe o papel dono das tabelas (.env.admin):
+  # a API não consegue alterar a estrutura do banco.
+  modboard-migrate:
+    <<: *api
+    profiles: [ops]
+    restart: "no"
+    env_file:
+      - .env
+      - path: .env.admin
+        required: false
+    command: ["node", "dist/migrate.js"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+
+  modboard-postgres:
+    logging: *logging
+    image: postgres:17-alpine
+    restart: unless-stopped
+    # O superusuário e o papel das migrations vêm do .env.admin, que a API não recebe.
+    # O papel da API (DB_USERNAME) é criado por docker/postgres/init/01-roles.sh.
+    env_file:
+      - path: .env.admin
+        required: false
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      MODBOARD_APP_USER: ${DB_USERNAME}
+      MODBOARD_APP_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    networks: [internal, dev-data]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Desenvolvimento da API: npm, Vitest, oxlint e tsc sobre o código montado (banco modboard_test).
+  # Ambiente próprio (docker/test.env), sem os segredos de produção. Alcança o postgres só pela "dev-data".
+  modboard-api-dev:
+    logging: *logging
+    image: node:24-alpine
+    profiles: [dev]
+    working_dir: /app
+    env_file: [docker/test.env]
+    environment:
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    volumes:
+      - ./api:/app
+      - api_node_modules:/app/node_modules
+    depends_on:
+      modboard-postgres: { condition: service_healthy }
+    networks: [dev, dev-data]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+  # Desenvolvimento do front: npm, Vitest, oxlint e tsc. O build de produção é feito na imagem do modboard-web.
+  # O npm roda scripts de terceiros: rede só dele, sem acesso à API nem ao banco.
+  modboard-web-dev:
+    logging: *logging
+    image: node:24-alpine
+    profiles: [dev]
+    working_dir: /app
+    environment:
+      NPM_CONFIG_UPDATE_NOTIFIER: "false"
+    volumes:
+      - ./web:/app
+      - web_node_modules:/app/node_modules
+    networks: [dev]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
+
+networks:
+  # Web, API e banco: sem saída para a internet.
+  internal:
+    internal: true
+  # Perfil "dev": internet para o npm, longe dos containers de produção.
+  dev: {}
+  # Perfil "dev": o único caminho da modboard-api-dev até o postgres. Sem internet.
+  dev-data:
+    internal: true
+
+volumes:
+  postgres_data:
+  uploads:
+  api_node_modules:
+  web_node_modules:

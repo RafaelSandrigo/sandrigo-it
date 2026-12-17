@@ -1,0 +1,12 @@
+# Contexto das imagens de produção: a raiz de um "git archive" (make release). Fora do que vai para a imagem.
+.git
+api/node_modules
+api/dist
+api/coverage
+web/node_modules
+web/dist
+web/coverage
+docs
+scripts
+tests
+.env*

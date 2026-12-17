@@ -19,6 +19,9 @@ if [ ! -f "$TERMS" ]; then
   exit 0
 fi
 
+# Lockfiles são gerados pelo npm e citam pacotes de terceiros (falsos positivos, como nomes de provedores).
+EXCLUDE=':(exclude,glob)**/package-lock.json'
+
 PATTERNS=$(mktemp)
 trap 'rm -f "$PATTERNS"' EXIT
 grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$TERMS" > "$PATTERNS" || true
@@ -33,7 +36,7 @@ fail() {
 case "${1:-staged}" in
   staged)
     # Só as linhas adicionadas: remover um termo antigo não deve bloquear o commit.
-    HITS=$(git -C "$ROOT" diff --cached -U0 --no-color | grep '^+' | grep -v '^+++' | grep -n -i -F -f "$PATTERNS" || true)
+    HITS=$(git -C "$ROOT" diff --cached -U0 --no-color -- . "$EXCLUDE" | grep '^+' | grep -v '^+++' | grep -n -i -F -f "$PATTERNS" || true)
     [ -z "$HITS" ] || echo "$HITS" | fail "alterações em preparo"
     # Nomes de arquivo também contam.
     NAMES=$(git -C "$ROOT" diff --cached --name-only | grep -i -F -f "$PATTERNS" || true)
@@ -44,7 +47,7 @@ case "${1:-staged}" in
     [ -z "$HITS" ] || echo "$HITS" | fail "mensagem de commit"
     ;;
   all)
-    HITS=$(git -C "$ROOT" grep -n -i -I -F -f "$PATTERNS" || true)
+    HITS=$(git -C "$ROOT" grep -n -i -I -F -f "$PATTERNS" -- . "$EXCLUDE" || true)
     [ -z "$HITS" ] || echo "$HITS" | fail "arquivos versionados"
     ;;
   *)
