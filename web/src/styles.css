@@ -86,6 +86,20 @@ select {
   border: 1px solid rgb(201 74 59 / 50%);
 }
 
+/* Toast fixo: aparecer e sumir não empurra o mural (um clique no meio da troca cairia no card errado). */
+.notice {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  z-index: 20;
+  width: min(560px, calc(100% - 2rem));
+  margin: 0;
+  transform: translateX(-50%);
+  color: var(--text-light);
+  background: #4a2a25;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 45%);
+}
+
 .status-message:not([role='alert']) {
   background: var(--column-bg);
   border-color: var(--column-border);
