@@ -8,13 +8,14 @@ set -eu
 
 FAILURES=0
 
-# Cabeçalhos e status de uma URL (wget do busybox: -S escreve os cabeçalhos no stderr).
+# Status e cabeçalhos de uma URL. curl, e não o wget do busybox: o wget não mostra os cabeçalhos de
+# respostas de erro, e o noindex precisa valer também nelas.
 fetch_headers() {
-  docker compose exec -T modboard-web wget -S -q -O /dev/null "http://127.0.0.1$1" 2>&1 || true
+  docker compose exec -T modboard-web curl -sS -o /dev/null -D - "http://127.0.0.1$1" | tr -d '\r'
 }
 
 fetch_body() {
-  docker compose exec -T modboard-web wget -q -O - "http://127.0.0.1$1" 2>/dev/null || true
+  docker compose exec -T modboard-web curl -sS "http://127.0.0.1$1"
 }
 
 check() {
@@ -28,8 +29,8 @@ check() {
   fi
 }
 
-has_status() { echo "$1" | grep -q "HTTP/1.1 $2"; }
-has_header() { echo "$1" | grep -qi "^ *$2"; }
+has_status() { echo "$1" | grep -q "^HTTP/1.1 $2"; }
+has_header() { echo "$1" | grep -qi "^$2"; }
 has_text() { echo "$1" | grep -qF -- "$2"; }
 has_line() { echo "$1" | grep -qx -- "$2"; }
 
