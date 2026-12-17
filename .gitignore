@@ -1,0 +1,27 @@
+# OS / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Segredos e ambiente: só os .example são versionados
+.env
+.env.*
+!.env.example
+!.env.admin.example
+
+# Configuração do ambiente onde o projeto roda (ADR 0004): nunca versionar.
+# O override do compose liga o projeto ao proxy reverso; ops/ guarda as notas de operação
+# e a lista de termos do verificador de vazamento; CLAUDE.local.md tem as regras do ambiente.
+docker-compose.override.yml
+ops/
+CLAUDE.local.md
+
+# Dependências e builds
+node_modules/
+dist/
+coverage/
+
+# Contexto das imagens de produção: git archive do commit (make release)
+.release/
