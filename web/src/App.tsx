@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CardFormValues } from './api/client';
-import type { Card } from './api/schemas';
+import type { Card, CardStatus } from './api/schemas';
 import { Board } from './components/Board';
 import { CardModal } from './components/CardModal';
-import { useCards, useCreateCard, useDeleteCard, useToggleVote, useUpdateCard } from './hooks/useCards';
+import { useCards, useCreateCard, useDeleteCard, useMoveCard, useToggleVote, useUpdateCard } from './hooks/useCards';
 import { errorMessage } from './lib/cards';
 import { rememberAuthor } from './lib/identity';
 
@@ -30,6 +30,7 @@ export function App() {
   const updateCard = useUpdateCard();
   const deleteCard = useDeleteCard();
   const toggleVote = useToggleVote();
+  const moveCard = useMoveCard();
   const [modal, setModal] = useState<ModalState>(null);
   const [notice, setNotice] = useNotice();
 
@@ -53,6 +54,10 @@ export function App() {
     toggleVote.mutate(card.id, { onError: (error) => setNotice(errorMessage(error)) });
   }
 
+  function move(card: Card, status: CardStatus) {
+    moveCard.mutate({ id: card.id, status }, { onError: (error) => setNotice(errorMessage(error)) });
+  }
+
   const editing = modal?.mode === 'edit' ? modal.card : undefined;
   const mutationError = editing ? (updateCard.error ?? deleteCard.error) : createCard.error;
 
@@ -61,7 +66,7 @@ export function App() {
       <header className="header">
         <div>
           <h1>Mural de mods</h1>
-          <p className="header__subtitle">Ideias de mods de Terraria. Crie, vote e mova entre as colunas.</p>
+          <p className="header__subtitle">Ideias de mods de Terraria. Crie, vote e arraste entre as colunas.</p>
         </div>
         <button type="button" className="button button--primary" onClick={() => setModal({ mode: 'create' })}>
           Nova ideia
@@ -87,6 +92,7 @@ export function App() {
             votingId={toggleVote.isPending ? (toggleVote.variables ?? null) : null}
             onOpen={(card) => setModal({ mode: 'edit', card })}
             onVote={vote}
+            onMove={move}
           />
         )}
       </main>

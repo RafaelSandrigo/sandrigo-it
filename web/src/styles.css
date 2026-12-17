@@ -153,7 +153,8 @@ input:focus-visible + label {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.25rem;
-  align-items: start;
+  /* Colunas da mesma altura: a área para soltar um card arrastado é a coluna inteira. */
+  align-items: stretch;
 }
 
 .column {
@@ -162,6 +163,12 @@ input:focus-visible + label {
   border-radius: calc(var(--radius) + 4px);
   background: var(--column-bg);
   border: 1px solid var(--column-border);
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.column--drop-target {
+  background: rgb(255 255 255 / 12%);
+  border: 1px dashed rgb(255 255 255 / 45%);
 }
 
 .column__title {
@@ -211,6 +218,14 @@ input:focus-visible + label {
 }
 
 /* Post-it */
+
+.postit[draggable='true'] {
+  cursor: grab;
+}
+
+.postit--dragging {
+  opacity: 0.45;
+}
 
 .postit {
   position: relative;
@@ -465,6 +480,7 @@ input:focus-visible + label {
 
 @media (prefers-reduced-motion: reduce) {
   .postit,
+  .column,
   .button {
     transition: none;
   }

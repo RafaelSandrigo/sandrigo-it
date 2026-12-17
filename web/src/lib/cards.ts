@@ -72,3 +72,6 @@ export function imageProblem(file: File): string | null {
   }
   return null;
 }
+
+/** Tipo próprio no DataTransfer: a coluna só aceita cards, não arquivos ou textos arrastados de fora. */
+export const CARD_DRAG_TYPE = 'application/x-modboard-card';

@@ -52,6 +52,20 @@ describe('api', () => {
   });
 });
 
+describe('moveCard', () => {
+  it('envia só o status, sem tocar nos outros campos nem na imagem', async () => {
+    const card = aCard({ status: 'done' });
+    const fetchMock = stubFetch(jsonResponse(card));
+
+    await expect(api.moveCard(card.id, 'done')).resolves.toEqual(card);
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/cards/${card.id}`);
+    expect(init.method).toBe('PATCH');
+    expect([...(init.body as FormData).entries()]).toEqual([['status', 'done']]);
+  });
+});
+
 describe('toFormData', () => {
   it('envia a imagem nova e não manda removeImage junto', () => {
     const image = imageFileOf(10);

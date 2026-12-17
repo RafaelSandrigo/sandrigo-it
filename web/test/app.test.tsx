@@ -60,6 +60,31 @@ function fakeApi(initial: Card[]) {
   };
 }
 
+/** DataTransfer mínimo: o jsdom não implementa o arrastar nativo. */
+function fakeDataTransfer() {
+  const data = new Map<string, string>();
+  return {
+    dropEffect: 'none',
+    effectAllowed: 'all',
+    get types() {
+      return [...data.keys()];
+    },
+    setData: (type: string, value: string) => void data.set(type, value),
+    getData: (type: string) => data.get(type) ?? '',
+  };
+}
+
+async function dragCard(title: string, target: string) {
+  const dataTransfer = fakeDataTransfer();
+  const postIt = (await screen.findByRole('button', { name: `Abrir ${title}` })).closest('article')!;
+  const column = screen.getByRole('region', { name: target });
+  fireEvent.dragStart(postIt, { dataTransfer });
+  fireEvent.dragEnter(column, { dataTransfer });
+  fireEvent.dragOver(column, { dataTransfer });
+  fireEvent.drop(column, { dataTransfer });
+  fireEvent.dragEnd(postIt, { dataTransfer });
+}
+
 function renderApp() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   return render(
@@ -186,6 +211,58 @@ describe('criar ideia', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(server.writes()).toEqual([]);
+  });
+});
+
+describe('arrastar entre colunas', () => {
+  it('muda o status ao soltar o card em outra coluna, enviando só o status', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    renderApp();
+
+    await dragCard('Espada de cristal', 'Feito');
+
+    const done = screen.getByRole('region', { name: 'Feito' });
+    expect(await within(done).findByText('Espada de cristal')).toBeInTheDocument();
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    const [write] = server.writes();
+    expect(write).toMatchObject({ method: 'PATCH', url: `/api/cards/${card.id}` });
+    expect([...write!.body!.keys()]).toEqual(['status']);
+    expect(write!.body!.get('status')).toBe('done');
+  });
+
+  it('não envia nada ao soltar na própria coluna', async () => {
+    const server = fakeApi([aCard({ title: 'Espada de cristal' })]);
+    renderApp();
+
+    await dragCard('Espada de cristal', 'Ideia');
+
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('ignora o que não é card, como um arquivo arrastado', async () => {
+    const server = fakeApi([aCard({ title: 'Espada de cristal' })]);
+    renderApp();
+    const column = await screen.findByRole('region', { name: 'Feito' });
+
+    const dataTransfer = fakeDataTransfer();
+    dataTransfer.setData('text/plain', 'qualquer coisa');
+    fireEvent.drop(column, { dataTransfer });
+
+    expect(server.writes()).toEqual([]);
+  });
+
+  it('devolve o card à coluna original e avisa quando o servidor recusa', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    server.replyOnce(`PATCH /api/cards/${card.id}`, new Response('', { status: 429 }));
+    renderApp();
+
+    await dragCard('Espada de cristal', 'Feito');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Muitas ações seguidas');
+    const idea = screen.getByRole('region', { name: 'Ideia' });
+    expect(await within(idea).findByText('Espada de cristal')).toBeInTheDocument();
   });
 });
 

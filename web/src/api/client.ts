@@ -72,6 +72,13 @@ export const api = {
   updateCard: (id: string, values: CardFormValues): Promise<Card> =>
     request(`/api/cards/${id}`, { method: 'PATCH', body: toFormData(values) }, CardSchema),
 
+  // Só o status: arrastar não pode reenviar campos que outra pessoa tenha editado nesse meio-tempo.
+  moveCard: (id: string, status: CardStatus): Promise<Card> => {
+    const form = new FormData();
+    form.set('status', status);
+    return request(`/api/cards/${id}`, { method: 'PATCH', body: form }, CardSchema);
+  },
+
   deleteCard: async (id: string): Promise<void> => {
     await send(`/api/cards/${id}`, { method: 'DELETE' });
   },

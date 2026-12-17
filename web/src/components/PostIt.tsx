@@ -1,5 +1,6 @@
+import { useState, type DragEvent } from 'react';
 import type { Card } from '../api/schemas';
-import { tiltOf } from '../lib/cards';
+import { CARD_DRAG_TYPE, tiltOf } from '../lib/cards';
 
 interface PostItProps {
   card: Card;
@@ -8,11 +9,22 @@ interface PostItProps {
   onVote: (card: Card) => void;
 }
 
+function startDrag(event: DragEvent<HTMLElement>, card: Card) {
+  event.dataTransfer.setData(CARD_DRAG_TYPE, card.id);
+  event.dataTransfer.effectAllowed = 'move';
+}
+
 export function PostIt({ card, voting, onOpen, onVote }: PostItProps) {
+  const [dragging, setDragging] = useState(false);
   return (
-    <article className={`postit postit--${card.status} postit--tilt-${tiltOf(card.id)}`}>
+    <article
+      className={`postit postit--${card.status} postit--tilt-${tiltOf(card.id)}${dragging ? ' postit--dragging' : ''}`}
+      draggable
+      onDragStart={(event) => (startDrag(event, card), setDragging(true))}
+      onDragEnd={() => setDragging(false)}
+    >
       <button type="button" className="postit__open" aria-label={`Abrir ${card.title}`} onClick={() => onOpen(card)}>
-        {card.imageUrl && <img className="postit__image" src={card.imageUrl} alt="" loading="lazy" />}
+        {card.imageUrl && <img className="postit__image" src={card.imageUrl} alt="" loading="lazy" draggable={false} />}
         <h3 className="postit__title">{card.title}</h3>
         {card.description && <p className="postit__description">{card.description}</p>}
       </button>
