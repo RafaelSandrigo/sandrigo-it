@@ -75,7 +75,7 @@ export function App() {
       <header className="header">
         <div>
           <h1>Mural de mods</h1>
-          <p className="header__subtitle">Ideias de mods de Terraria. Crie, vote e arraste entre as colunas.</p>
+          <p className="header__subtitle">Ideias de mods de Terraria. Crie, vote e mova as ideias entre as colunas.</p>
         </div>
         <button type="button" className="button button--primary" onClick={() => setModal({ mode: 'create' })}>
           Nova ideia

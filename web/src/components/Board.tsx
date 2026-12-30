@@ -76,6 +76,7 @@ export function Board({ cards, votingId, onOpen, onVote, onMove }: BoardProps) {
                   voting={votingId === card.id}
                   onOpen={onOpen}
                   onVote={onVote}
+                  onMove={onMove}
                 />
               ))}
             </div>

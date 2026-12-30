@@ -272,6 +272,34 @@ describe('arrastar entre colunas', () => {
   });
 });
 
+describe('mover pelo card (toque, onde não há arrastar)', () => {
+  it('muda o status pelo seletor do post-it, enviando só o status', async () => {
+    const card = aCard({ title: 'Espada de cristal' });
+    const server = fakeApi([card]);
+    renderApp();
+
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Mover Espada de cristal' }), 'Feito');
+
+    const done = screen.getByRole('region', { name: 'Feito' });
+    expect(await within(done).findByText('Espada de cristal')).toBeInTheDocument();
+    await waitFor(() => expect(server.writes()).toHaveLength(1));
+    expect([...server.writes()[0]!.body!.entries()]).toEqual([['status', 'done']]);
+  });
+
+  it('avisa da dependência pendente também pelo seletor', async () => {
+    const biome = aCard({ title: 'Bioma de cristal' });
+    fakeApi([biome, aCard({ title: 'Espada de cristal', dependsOn: [biome.id] })]);
+    renderApp();
+
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Mover Espada de cristal' }),
+      'Em desenvolvimento',
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('depende de "Bioma de cristal"');
+  });
+});
+
 describe('prioridade e dependências', () => {
   it('mostra a prioridade e de quem o card depende enquanto a dependência não termina', async () => {
     const biome = aCard({ title: 'Bioma de cristal' });

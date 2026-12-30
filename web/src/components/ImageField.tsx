@@ -51,7 +51,10 @@ export function ImageField({ currentUrl, file, removed, onPick, onRemove }: Imag
       {shownUrl ? (
         <img className="image-field__preview" src={shownUrl} alt="Pré-visualização da imagem" />
       ) : (
-        <p className="image-field__hint">Arraste uma imagem aqui ou cole com Ctrl+V.</p>
+        <p className="image-field__hint">
+          <span className="only-pointer">Arraste uma imagem aqui ou cole com Ctrl+V.</span>
+          <span className="only-touch">Tire uma foto ou escolha uma imagem da galeria.</span>
+        </p>
       )}
       <div className="image-field__actions">
         {/* Antes do label: o CSS mostra o foco do teclado no label (input:focus-visible + label). */}

@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
-import type { Card } from '../api/schemas';
-import { CARD_DRAG_TYPE, PRIORITY_LABELS, tiltOf } from '../lib/cards';
+import { CARD_STATUSES, type Card, type CardStatus } from '../api/schemas';
+import { CARD_DRAG_TYPE, PRIORITY_LABELS, STATUS_LABELS, tiltOf } from '../lib/cards';
 
 interface PostItProps {
   card: Card;
@@ -9,6 +9,7 @@ interface PostItProps {
   voting: boolean;
   onOpen: (card: Card) => void;
   onVote: (card: Card) => void;
+  onMove: (card: Card, status: CardStatus) => void;
 }
 
 function startDrag(event: DragEvent<HTMLElement>, card: Card) {
@@ -16,7 +17,7 @@ function startDrag(event: DragEvent<HTMLElement>, card: Card) {
   event.dataTransfer.effectAllowed = 'move';
 }
 
-export function PostIt({ card, blockers, voting, onOpen, onVote }: PostItProps) {
+export function PostIt({ card, blockers, voting, onOpen, onVote, onMove }: PostItProps) {
   const [dragging, setDragging] = useState(false);
   return (
     <article
@@ -38,6 +39,19 @@ export function PostIt({ card, blockers, voting, onOpen, onVote }: PostItProps) 
       </button>
       <footer className="postit__footer">
         <span className="postit__author">por {card.authorName}</span>
+        {/* Arrastar não funciona no toque: em telas sem mouse o CSS mostra este seletor (docs/plano.md). */}
+        <select
+          className="postit__move"
+          aria-label={`Mover ${card.title}`}
+          value={card.status}
+          onChange={(event) => onMove(card, event.target.value as CardStatus)}
+        >
+          {CARD_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {STATUS_LABELS[status]}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="vote"

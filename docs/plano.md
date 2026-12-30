@@ -7,7 +7,9 @@ edita, vota e apaga cards. Sem login no MVP.
 
 - Card com **título**, **descrição**, **imagem opcional** (upload ou Ctrl+V), **nome do autor** e **status**.
 - Mural em 3 colunas por status: **Ideia**, **Em desenvolvimento**, **Feito**. O status muda arrastando o card para
-  outra coluna ou pelo seletor do modal.
+  outra coluna ou pelo seletor do modal. Em telas de toque, onde o arrastar nativo não funciona, cada card mostra um
+  seletor de status próprio.
+- Responsivo: uma coluna abaixo de 860 px, alvos de toque com 44 px, campos com 16 px (sem zoom automático no iOS).
 - **Votos (+1)** por navegador, com alternância (clicar de novo retira o voto).
 - **Prioridade** Baixa, Média (padrão) ou Alta. Cada coluna ordena por prioridade, depois votos, depois o mais novo.
 - **Dependências:** um card pode depender de outros, que precisam ser finalizados antes ([abaixo](#dependências)).
